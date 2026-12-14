@@ -9,6 +9,7 @@ r"""Полный стек одной кнопкой: hardware.launch.py + robot_
   ros2 launch guide_robot_bringup robot.launch.py
   ros2 launch guide_robot_bringup robot.launch.py slam:=true launch_rviz:=true
   ros2 launch guide_robot_bringup robot.launch.py launch_journal:=true journal_config:=/path/journal.yaml
+  ros2 launch guide_robot_bringup robot.launch.py launch_teleop_web:=true pin:=4321
 """
 
 import os
@@ -41,7 +42,14 @@ def generate_launch_description():
             FindPackageShare("guide_robot_journal"), "launch", "journal.launch.py"])),
         condition=IfCondition(LaunchConfiguration("launch_journal")),
     )
+    # Пульт с телефона (джойстик + реплики), :8092. См. guide_robot_teleop.
+    teleop_web = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare("guide_robot_teleop"), "launch", "teleop_web.launch.py"])),
+        condition=IfCondition(LaunchConfiguration("launch_teleop_web")),
+    )
     return LaunchDescription([
         DeclareLaunchArgument("launch_journal", default_value="false"),
-        hardware, robot_api, journal,
+        DeclareLaunchArgument("launch_teleop_web", default_value="false"),
+        hardware, robot_api, journal, teleop_web,
     ])

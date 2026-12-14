@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e1116">
+<title>Пульт робота</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #171b22; --panel2: #1f242d; --line: #2c333f;
+    --text: #e8ebf0; --muted: #8b94a3; --accent: #4da3ff; --play: #2fbf71;
+    --danger: #ff4d4f; --warn: #ffb020;
+    --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; padding-top: var(--safe-t); padding-bottom: var(--safe-b); }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); flex: none; }
+  .dot.on { background: var(--play); }
+  #conn { color: var(--muted); font-size: 14px; }
+  .badge { padding: 3px 8px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+  #estop { background: var(--danger); color: #fff; display: none; }
+  #estop.on { display: inline-block; }
+  .spacer { flex: 1; }
+  .speed { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .speed input { width: 120px; accent-color: var(--accent); }
+  #speedVal { min-width: 3.2em; color: var(--text); font-variant-numeric: tabular-nums; }
+  #stopAll { background: var(--danger); color: #fff; font-weight: 800; letter-spacing: .04em;
+    padding: 10px 18px; border-radius: 10px; font-size: 17px; }
+  #stopAll:active { filter: brightness(.85); }
+
+  main { flex: 1; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr auto; min-height: 0; }
+  @media (orientation: landscape) {
+    main { grid-template-columns: minmax(260px, 42%) 1fr; grid-template-rows: 1fr; }
+    #drivePanel { order: 0; border-right: 1px solid var(--line); border-top: 0 !important; }
+    #clipsPanel { order: 1; }
+  }
+
+  #clipsPanel { display: flex; flex-direction: column; min-height: 0; }
+  .clipsHead { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+  .clipsHead h2 { margin: 0; font-size: 15px; color: var(--muted); font-weight: 600; flex: 1; }
+  .ghost { background: var(--panel2); padding: 7px 12px; border-radius: 8px; font-size: 14px; }
+  .ghost.active { background: var(--accent); color: #fff; }
+  #clips { flex: 1; overflow-y: auto; padding: 4px 12px 12px; display: grid; gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start;
+    -webkit-overflow-scrolling: touch; }
+  .clip { position: relative; overflow: hidden; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 12px; min-height: 74px; text-align: left;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+  .clip:active { filter: brightness(1.2); }
+  .clip .title { font-weight: 600; font-size: 16px; position: relative; z-index: 1; word-break: break-word; }
+  .clip .meta { font-size: 13px; color: var(--muted); position: relative; z-index: 1;
+    display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .clip .bar { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(47, 191, 113, .28); }
+  .clip.playing { border-color: var(--play); }
+  .clip.playing .meta { color: var(--play); }
+  .clip.broken { opacity: .55; }
+  .clip .del { display: none; position: absolute; top: 6px; right: 6px; z-index: 2; width: 30px; height: 30px;
+    border-radius: 8px; background: var(--danger); color: #fff; font-weight: 700; }
+  body.editing .clip .del { display: block; }
+  #empty { color: var(--muted); padding: 16px 12px; font-size: 14px; }
+  #upload { display: none; }
+  body.editing #upload { display: inline-block; }
+
+  #drivePanel { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 14px; gap: 10px; border-top: 1px solid var(--line); background: var(--panel); }
+  #pad { position: relative; width: min(64vw, 300px); aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle, #232a35 0%, #1a1f27 70%); border: 2px solid var(--line);
+    touch-action: none; }
+  @media (orientation: landscape) { #pad { width: min(38vw, 62vh, 340px); } }
+  #pad::before, #pad::after { content: ""; position: absolute; background: var(--line); }
+  #pad::before { left: 50%; top: 10%; bottom: 10%; width: 1px; }
+  #pad::after { top: 50%; left: 10%; right: 10%; height: 1px; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; border-radius: 50%;
+    transform: translate(-50%, -50%); background: radial-gradient(circle at 35% 30%, #7cbcff, var(--accent));
+    box-shadow: 0 6px 20px rgba(0,0,0,.45); pointer-events: none; z-index: 1; }
+  #pad.active { border-color: var(--accent); }
+  .arrow { position: absolute; color: var(--muted); font-size: 13px; }
+  .arrow.f { top: 3%; left: 50%; transform: translateX(-50%); }
+  .arrow.b { bottom: 3%; left: 50%; transform: translateX(-50%); }
+  #vel { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.3em; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%);
+    background: #000c; padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none;
+    max-width: 90vw; z-index: 20; }
+
+  #pinGate { position: fixed; inset: 0; background: var(--bg); display: none; z-index: 30;
+    align-items: center; justify-content: center; flex-direction: column; gap: 14px; }
+  #pinGate.on { display: flex; }
+  #pinGate input { font: inherit; font-size: 28px; width: 200px; text-align: center; padding: 10px;
+    border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    letter-spacing: .3em; }
+  #pinGate button { background: var(--accent); color: #fff; padding: 10px 28px; border-radius: 10px; font-size: 18px; }
+  #pinErr { color: var(--danger); min-height: 1.3em; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span><span id="conn">нет связи</span>
+  <span class="badge" id="estop">E-STOP</span>
+  <span class="spacer"></span>
+  <label class="speed">Скорость
+    <input type="range" id="speed" min="10" max="100" step="5" value="60">
+    <span id="speedVal">60%</span>
+  </label>
+  <button id="stopAll">СТОП</button>
+</header>
+
+<main>
+  <section id="clipsPanel">
+    <div class="clipsHead">
+      <h2>Реплики</h2>
+      <button class="ghost" id="upload">+ Загрузить</button>
+      <button class="ghost" id="edit">Правка</button>
+    </div>
+    <div id="clips"></div>
+    <div id="empty" hidden>Реплик нет. «Правка» → «+ Загрузить», или положите файлы в каталог replicas на роботе.</div>
+  </section>
+
+  <section id="drivePanel">
+    <div id="pad">
+      <span class="arrow f">вперёд</span><span class="arrow b">назад</span>
+      <div id="knob"></div>
+    </div>
+    <div id="vel"></div>
+  </section>
+</main>
+
+<input type="file" id="file" accept="audio/*,.wav,.ogg,.opus,.mp3,.m4a,.aac,.flac" hidden>
+<div id="toast"></div>
+<div id="pinGate">
+  <div>PIN пульта</div>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+  <button id="pinGo">Войти</button>
+  <div id="pinErr"></div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SEND_MS = 50;
+
+let ws = null, authed = false, retry = 500;
+let clips = [], playing = null, limits = { max_linear: 0.35, max_angular: 0.8, reverse_scale: 0.5, default_speed: 0.6 };
+let pin = localStorage.getItem("teleop.pin") || "";
+
+// ---------- связь ----------
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { retry = 500; send({ t: "hello", pin }); };
+  ws.onclose = () => {
+    authed = false; setConn(false);
+    setTimeout(connect, retry); retry = Math.min(retry * 2, 4000);
+  };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === "auth") {
+      authed = m.ok;
+      if (m.ok) { $("pinGate").classList.remove("on"); localStorage.setItem("teleop.pin", pin); setConn(true); }
+      else { $("pinGate").classList.add("on"); $("pinErr").textContent = pin ? "неверный PIN" : ""; $("pin").focus(); }
+    } else if (m.t === "state") onState(m);
+    else if (m.t === "toast") toast(m.text);
+  };
+}
+function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function setConn(on) { $("dot").classList.toggle("on", on); $("conn").textContent = on ? "на связи" : "нет связи"; }
+
+$("pinGo").onclick = () => { pin = $("pin").value.trim(); send({ t: "hello", pin }); };
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pinGo").click(); });
+
+// ---------- состояние ----------
+function onState(m) {
+  $("estop").classList.toggle("on", m.estop === true);
+  if (m.limits) limits = m.limits;
+  if (m.clips) { clips = m.clips; renderClips(); }
+  playing = m.playing;
+  if (m.audio_error && m.audio_error !== lastAudioError) toast("Звук: " + m.audio_error);
+  lastAudioError = m.audio_error;
+  updatePlaying();
+}
+let lastAudioError = "";
+
+function fmt(s) { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+
+function renderClips() {
+  const box = $("clips"); box.innerHTML = "";
+  $("empty").hidden = clips.length > 0;
+  for (const c of clips) {
+    const b = document.createElement("button");
+    b.className = "clip" + (c.error ? " broken" : "");
+    b.dataset.id = c.id;
+    b.innerHTML = `<div class="bar"></div><div class="title"></div>
+      <div class="meta"><span class="state"></span><span class="dur"></span></div>
+      <span class="del" role="button">✕</span>`;
+    b.querySelector(".title").textContent = c.title;
+    b.querySelector(".dur").textContent = c.error ? "ошибка" : fmt(c.duration);
+    b.querySelector(".state").textContent = c.error ? "" : "▶";
+    if (c.error) b.title = c.error;
+    b.onclick = (e) => {
+      if (e.target.classList.contains("del")) {
+        if (confirm(`Удалить «${c.title}»?`)) send({ t: "delete", id: c.id });
+        return;
+      }
+      if (document.body.classList.contains("editing")) return;
+      if (c.error) { toast(c.error); return; }
+      if (playing && playing.id === c.id) send({ t: "stop_audio" });
+      else send({ t: "play", id: c.id });
+      if (navigator.vibrate) navigator.vibrate(15);
+    };
+    box.appendChild(b);
+  }
+  updatePlaying();
+}
+
+function updatePlaying() {
+  for (const b of $("clips").children) {
+    const c = clips.find((x) => x.id === b.dataset.id);
+    const on = !!(playing && playing.id === b.dataset.id);
+    b.classList.toggle("playing", on);
+    const bar = b.querySelector(".bar"), st = b.querySelector(".state"), dur = b.querySelector(".dur");
+    if (on) {
+      const p = playing.duration ? playing.position / playing.duration : 0;
+      bar.style.width = (100 * Math.min(1, p)) + "%";
+      st.textContent = "■ стоп";
+      dur.textContent = `${fmt(playing.position)} / ${fmt(playing.duration)}`;
+    } else if (c) {
+      bar.style.width = "0";
+      st.textContent = c.error ? "" : "▶";
+      dur.textContent = c.error ? "ошибка" : fmt(c.duration);
+    }
+  }
+}
+
+$("edit").onclick = () => {
+  const on = document.body.classList.toggle("editing");
+  $("edit").classList.toggle("active", on);
+  $("edit").textContent = on ? "Готово" : "Правка";
+};
+
+// ---------- СТОП ----------
+$("stopAll").onclick = () => {
+  releaseStick(); send({ t: "stop" });
+  if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+};
+
+// ---------- скорость ----------
+const speedEl = $("speed");
+speedEl.value = localStorage.getItem("teleop.speed") || speedEl.value;
+function speed() { return Number(speedEl.value) / 100; }
+function showSpeed() { $("speedVal").textContent = speedEl.value + "%"; localStorage.setItem("teleop.speed", speedEl.value); }
+speedEl.oninput = showSpeed; showSpeed();
+
+// ---------- джойстик ----------
+const pad = $("pad"), knob = $("knob");
+let stick = null, timer = null;
+
+function stickFrom(e) {
+  const r = pad.getBoundingClientRect();
+  const rad = r.width / 2 - knob.offsetWidth / 4;
+  let x = (e.clientX - (r.left + r.width / 2)) / rad;
+  let y = -(e.clientY - (r.top + r.height / 2)) / rad;
+  const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; }
+  return { x, y, rad };
+}
+function drawStick(s) {
+  const dx = s ? s.x * s.rad : 0, dy = s ? -s.y * s.rad : 0;
+  knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  if (!s) { $("vel").textContent = ""; return; }
+  // Оценка для оператора; точные кривые -- на роботе (lib/drive.py).
+  const v = s.y * limits.max_linear * speed() * (s.y < 0 ? limits.reverse_scale : 1);
+  const w = -s.x * limits.max_angular * speed();
+  $("vel").textContent = `≈ ${v.toFixed(2)} м/с, ${(w * 57.3).toFixed(0)}°/с`;
+}
+function sendStick() { if (stick) send({ t: "drive", x: stick.x, y: stick.y, speed: speed() }); }
+
+pad.addEventListener("pointerdown", (e) => {
+  if (stick) return;
+  pad.setPointerCapture(e.pointerId);
+  stick = { ...stickFrom(e), id: e.pointerId };
+  pad.classList.add("active"); drawStick(stick); sendStick();
+  clearInterval(timer); timer = setInterval(sendStick, SEND_MS);
+  if (navigator.vibrate) navigator.vibrate(10);
+});
+pad.addEventListener("pointermove", (e) => {
+  if (!stick || e.pointerId !== stick.id) return;
+  Object.assign(stick, stickFrom(e)); drawStick(stick);
+});
+function releaseStick() {
+  if (!stick) return;
+  clearInterval(timer); timer = null; stick = null;
+  pad.classList.remove("active"); drawStick(null);
+  send({ t: "drive", x: 0, y: 0, speed: speed() });
+}
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  pad.addEventListener(ev, (e) => { if (stick && e.pointerId === stick.id) releaseStick(); });
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseStick(); });
+window.addEventListener("blur", releaseStick);
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------- загрузка реплики ----------
+$("upload").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; $("file").value = "";
+  if (!f) return;
+  const title = prompt("Название кнопки", f.name.replace(/\.[^.]+$/, ""));
+  if (title === null) return;
+  toast("Обработка…", 60000);
+  try {
+    const wav = await toWav(await f.arrayBuffer());
+    const r = await fetch("/api/clips", {
+      method: "POST", body: wav,
+      headers: { "Content-Type": "audio/wav", "X-Pin": pin, "X-Title": encodeURIComponent(title) },
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    toast("Загружено: " + j.clip.title);
+  } catch (err) { toast("Не загрузилось: " + err.message, 5000); }
+};
+
+// Любой формат, который понимает браузер -> моно WAV 16 бит (частоту робот пересчитает сам).
+async function toWav(buf) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  let audio;
+  try { audio = await new Promise((ok, fail) => ctx.decodeAudioData(buf, ok, fail)); }
+  finally { ctx.close && ctx.close(); }
+  const n = audio.length, ch = audio.numberOfChannels, mono = new Float32Array(n);
+  for (let c = 0; c < ch; c++) { const d = audio.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+  const out = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  const rate = audio.sampleRate;
+  str(0, "RIFF"); out.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true);
+  out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, mono[i])) * 32767, true);
+  return new Blob([out.buffer], { type: "audio/wav" });
+}
+
+// ---------- toast ----------
+let toastTimer = null;
+function toast(text, ms = 2500) {
+  const t = $("toast"); t.textContent = text; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = "none"), ms);
+}
+
+connect();
+</script>
+</body>
+</html>

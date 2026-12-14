@@ -1,0 +1,24 @@
+/**/teleop_web:
+  ros__parameters:
+    bind_host: "0.0.0.0"
+    http_port: 8092
+    # PIN задаётся аргументом launch (pin:=...), здесь не хранится.
+    # /safety_cmd_vel: через collision_monitor и e-stop (mux_safety -> mux_final).
+    # /admin_cmd_vel: мимо collision_monitor, e-stop остаётся.
+    cmd_vel_topic: /safety_cmd_vel
+    estop_topic: /supervisor/estop
+    publish_hz: 20.0
+    deadman_timeout_s: 0.35
+    zero_hold_s: 0.5
+    # Потолки при ползунке 100%. Робот 1.6 м и тяжёлый, на сцене люди.
+    max_linear: 0.35
+    max_angular: 0.8
+    reverse_scale: 0.5
+    default_speed: 0.6
+    # Каталог src/ контейнера = корень репозитория на хосте (compose.yaml),
+    # поэтому реплики, загруженные с телефона, лежат прямо в репозитории.
+    replicas_dir: "/home/fabian/ros2_ws/src/guide_robot_teleop/replicas"
+    device_rate: 16000
+    normalize: true
+    level_db: -20.0
+    fade_out_ms: 60
